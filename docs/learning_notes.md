@@ -151,3 +151,40 @@ Second Class	79.8%
 Same Day	46.7%
 Standard Class	39.9%
 
+One-hot encoding :
+One-hot encoding turns each category into its own 0/1 column, so the model gets numbers with no fake order.
+We use it for the 7 categorical columns.
+handle_unknown="ignore" stops a crash when the test set has a category not seen in training.
+
+Standard Scalar:
+StandardScaler puts number columns on the same scale.
+Logistic regression needs it, and boosting doesn't.
+It learns from train only, so the test set stays unseen.
+
+The rule: anything that learns from data (a scaler, an encoder, a model) is fitted on train only. Then it is applied to test.
+
+Column Transformer:
+ColumnTransformer applies different steps to different columns.
+Words go to one-hot encoding, and numbers go to the scaler.
+It uses our allowlist, so only KEEP columns reach the model.
+
+Pipeline:
+A Pipeline chains preprocessing and the model into one object.
+fit learns everything from train only.
+predict_proba on test only applies what was learned, so nothing leaks.
+
+fit learns the encoder, scaler and model from train only. predict_proba applies them to test and returns a late probability for each item.
+
+Your note (in your own words):
+
+Logistic regression gives each feature points (coefficients) and adds them up.
+The sigmoid turns that total into a probability between 0 and 1.
+A big positive coefficient pushes risk up, and a big negative one pushes it down.
+
+Likely interview follow-up: "Why not plain linear regression?" Your answer: its output can go below 0 or above 1, so it isn't a valid probability.
+
+logistic regression reached PR-AUC 0.839 against 0.786 for the ship-mode baseline, a gain of 0.053. P@100 and P@500 are 1.0 for both, so PR-AUC decides
+
+First Class pushes risk up by a huge amount (+5.63), and Same Day pushes it down (-3.45).
+Almost everything else has a coefficient near 0, so ship mode drives the model.
+Ship mode and scheduled days share credit because they carry the same information.

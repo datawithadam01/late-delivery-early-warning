@@ -2,6 +2,10 @@ import sqlite3
 import pandas as pd
 from sklearn.metrics import accuracy_score, recall_score, precision_score
 from sklearn.metrics import average_precision_score
+from sklearn.compose import ColumnTransformer
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.pipeline import Pipeline
+from sklearn.linear_model import LogisticRegression
 
 CATEGORICAL = ["ship_mode", "customer_segment", "market", "order_region",
                "category_name", "department_name", "payment_type"]
@@ -57,3 +61,22 @@ print("shipmode P@500:", precision_at_k(y_test, shipmode_score, 500))
 
 print("shipmode PR-AUC:", average_precision_score(y_test, shipmode_score))
 print("base rate:", y_test.mean())
+
+pre = ColumnTransformer([
+    ("cat", OneHotEncoder(handle_unknown="ignore"), CATEGORICAL),
+    ("num", StandardScaler(), NUMERIC),
+])
+logreg = Pipeline([("pre", pre), ("model", LogisticRegression(max_iter=1000))])
+
+logreg.fit(train[CATEGORICAL + NUMERIC], train[TARGET])
+logreg_scores = logreg.predict_proba(test[CATEGORICAL + NUMERIC])[:, 1]
+print(logreg_scores[:5])
+
+print("logreg PR-AUC:", average_precision_score(y_test, logreg_scores))
+print("logreg P@100:", precision_at_k(y_test, pd.Series(logreg_scores, index=test.index), 100))
+print("logreg P@500:", precision_at_k(y_test, pd.Series(logreg_scores, index=test.index), 500))
+
+names = logreg.named_steps["pre"].get_feature_names_out()
+coefs = pd.Series(logreg.named_steps["model"].coef_[0], index=names)
+print(coefs.sort_values().head(8))
+print(coefs.sort_values().tail(8))
