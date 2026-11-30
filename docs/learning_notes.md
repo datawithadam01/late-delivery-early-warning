@@ -205,3 +205,7 @@ In the big bins, which hold about 95% of the items, both models follow the diago
 Scores clump because almost all the signal is ship mode.
 
 I only measured this for boosting. For a fair statement about both models, say "calibration looks good where there is enough data".
+
+: fit only on train, so the test rows stay unseen and the test score stays honest.
+
+a rule that gives only 0 or 1 cannot rank items, so I report only accuracy and recall for it.
