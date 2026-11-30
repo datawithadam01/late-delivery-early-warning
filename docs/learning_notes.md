@@ -200,3 +200,8 @@ a tiny PR-AUC gap, like 0.002, is noise, so I call the models tied. I only claim
 boosting reached PR-AUC 0.857 vs 0.839 for logistic regression and 0.786 for the ship-mode baseline. Both models beat both baselines. P@100 and P@500 are 1.0 for all, so PR-AUC decides.
 the models score about the same before and after Oct 2017, even though the data changed, because the signal is mostly ship mode, which did not shift.
 
+The calibration plot is jumpy only in bins with very few items (for example, 2 items in the 0.1 to 0.2 bin).
+In the big bins, which hold about 95% of the items, both models follow the diagonal, so the probabilities can be trusted.
+Scores clump because almost all the signal is ship mode.
+
+I only measured this for boosting. For a fair statement about both models, say "calibration looks good where there is enough data".

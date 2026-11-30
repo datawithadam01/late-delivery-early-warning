@@ -8,7 +8,8 @@ from sklearn.pipeline import Pipeline
 from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.ensemble import HistGradientBoostingClassifier
-
+import matplotlib.pyplot as plt
+from sklearn.calibration import calibration_curve
 CATEGORICAL = ["ship_mode", "customer_segment", "market", "order_region",
                "category_name", "department_name", "payment_type"]
 NUMERIC = ["scheduled_days", "sales", "quantity", "discount_rate",
@@ -103,3 +104,17 @@ for name, sc in [("shipmode", shipmode_score), ("logreg", pd.Series(logreg_score
     for label, mask in [("before Oct 2017", test["order_date"] < OCT), ("from Oct 2017", test["order_date"] >= OCT)]:
         print(name, label, "PR-AUC:", round(average_precision_score(y_test[mask], sc[mask]), 4),
               "base rate:", round(y_test[mask].mean(), 4), "rows:", mask.sum())
+
+        fig, ax = plt.subplots()
+ax.plot([0, 1], [0, 1], "k--", label="Perfect")
+for name, sc in [("Logistic regression", pd.Series(logreg_scores, index=test.index)), ("Gradient boosting", boost_scores)]:
+    frac_late, mean_pred = calibration_curve(y_test, sc, n_bins=10)
+    ax.plot(mean_pred, frac_late, marker="o", label=name)
+ax.set_xlabel("Predicted probability of late")
+ax.set_ylabel("Actual share late")
+ax.set_title("Calibration (test set)")
+ax.legend()
+fig.savefig("docs/calibration.png", dpi=120)
+
+bins = pd.cut(boost_scores, bins=[i / 10 for i in range(11)], include_lowest=True)
+print(bins.value_counts().sort_index())
