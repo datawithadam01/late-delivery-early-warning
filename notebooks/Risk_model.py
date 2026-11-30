@@ -6,6 +6,8 @@ from sklearn.compose import ColumnTransformer
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.pipeline import Pipeline
 from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier
 
 CATEGORICAL = ["ship_mode", "customer_segment", "market", "order_region",
                "category_name", "department_name", "payment_type"]
@@ -80,3 +82,24 @@ names = logreg.named_steps["pre"].get_feature_names_out()
 coefs = pd.Series(logreg.named_steps["model"].coef_[0], index=names)
 print(coefs.sort_values().head(8))
 print(coefs.sort_values().tail(8))
+
+pre_boost = ColumnTransformer([
+    ("cat", OneHotEncoder(handle_unknown="ignore", sparse_output=False), CATEGORICAL),
+    ("num", "passthrough", NUMERIC),
+])
+boost = Pipeline([("pre", pre_boost), ("model", HistGradientBoostingClassifier(random_state=42))])
+
+boost.fit(train[CATEGORICAL + NUMERIC], train[TARGET])
+boost_scores = pd.Series(boost.predict_proba(test[CATEGORICAL + NUMERIC])[:, 1], index=test.index)
+print("boost PR-AUC:", average_precision_score(y_test, boost_scores))
+print("boost P@100:", precision_at_k(y_test, boost_scores, 100))
+print("boost P@500:", precision_at_k(y_test, boost_scores, 500))
+
+boost.fit(train[CATEGORICAL + NUMERIC], train[TARGET])
+boost_scores = pd.Series(boost.predict_proba(test[CATEGORICAL + NUMERIC])[:, 1], index=test.index)
+
+OCT = pd.Timestamp("2017-10-01")
+for name, sc in [("shipmode", shipmode_score), ("logreg", pd.Series(logreg_scores, index=test.index)), ("boost", boost_scores)]:
+    for label, mask in [("before Oct 2017", test["order_date"] < OCT), ("from Oct 2017", test["order_date"] >= OCT)]:
+        print(name, label, "PR-AUC:", round(average_precision_score(y_test[mask], sc[mask]), 4),
+              "base rate:", round(y_test[mask].mean(), 4), "rows:", mask.sum())

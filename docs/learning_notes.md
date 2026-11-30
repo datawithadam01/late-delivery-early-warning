@@ -188,3 +188,15 @@ logistic regression reached PR-AUC 0.839 against 0.786 for the ship-mode baselin
 First Class pushes risk up by a huge amount (+5.63), and Same Day pushes it down (-3.45).
 Almost everything else has a coefficient near 0, so ship mode drives the model.
 Ship mode and scheduled days share credit because they carry the same information.
+
+Gradient Boosting:
+Gradient boosting builds many small trees, each fixing the errors of the previous ones.
+It can find feature combinations that logistic regression can't.
+It doesn't need scaling, and we use defaults only, to avoid overfitting.
+"Why gradient boosting over a single deep tree?" Your answer: one deep tree memorises the training data (overfits), while many small trees that correct each other generalise better.
+
+a tiny PR-AUC gap, like 0.002, is noise, so I call the models tied. I only claim an improvement when the gap is clearly larger.
+
+boosting reached PR-AUC 0.857 vs 0.839 for logistic regression and 0.786 for the ship-mode baseline. Both models beat both baselines. P@100 and P@500 are 1.0 for all, so PR-AUC decides.
+the models score about the same before and after Oct 2017, even though the data changed, because the signal is mostly ship mode, which did not shift.
+
