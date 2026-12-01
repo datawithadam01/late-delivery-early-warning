@@ -23,7 +23,7 @@ CATEGORICAL = ["ship_mode", "customer_segment", "market", "order_region",
                "category_name", "department_name", "payment_type"]
 # Number columns. They get scaled later (for logistic regression).
 NUMERIC = ["scheduled_days", "sales", "quantity", "discount_rate",
-           "order_month", "order_weekday", "order_hour", "items_in_order"]
+           "order_month", "order_weekday", "order_hour"]
 # The column we want to predict (1 = late, 0 = on time)
 TARGET = "is_late"
 
@@ -44,7 +44,6 @@ def load_data(db_path):
     df["order_month"] = df["order_date"].dt.month
     df["order_weekday"] = df["order_date"].dt.day_of_week
     df["order_hour"] = df["order_date"].dt.hour
-    df["items_in_order"] = df.groupby("order_id")["order_id"].transform("size")
 
     return df    # hand the finished table back to whoever called the function
 def split(df, split_date):
@@ -75,6 +74,8 @@ def evaluate(y_true, scores, name):
         "PR-AUC": average_precision_score(y_true, scores),   # ranking quality
         "P@100": precision_at_k(y_true, scores, 100),        # top 100 riskiest
         "P@500": precision_at_k(y_true, scores, 500),        # top 500 riskiest
+        "P@20%": precision_at_k(y_true, scores, int(len(y_true) * 0.20)),   # top 20% riskiest
+        "P@30%": precision_at_k(y_true, scores, int(len(y_true) * 0.30)),   # top 30% riskiest
         "Accuracy": accuracy_score(y_true, pred),            # at threshold 0.5
         "Recall": recall_score(y_true, pred),                # at threshold 0.5
     }
@@ -165,6 +166,8 @@ def main():
 
     # Put all rows in one table, with the columns in a fixed order
     table = pd.DataFrame(rows, columns=["Model", "PR-AUC", "P@100", "P@500",
+                                        "Accuracy", "Recall"])
+    table = pd.DataFrame(rows, columns=["Model", "PR-AUC", "P@100", "P@500", "P@20%", "P@30%",
                                         "Accuracy", "Recall"])
     md = to_markdown(table)
     print(md)

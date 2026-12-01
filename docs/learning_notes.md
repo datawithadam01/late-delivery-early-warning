@@ -209,3 +209,6 @@ I only measured this for boosting. For a fair statement about both models, say "
 : fit only on train, so the test rows stay unseen and the test score stays honest.
 
 a rule that gives only 0 or 1 cannot rank items, so I report only accuracy and recall for it.
+
+late rates jump by about 7 to 8 points from noon onward. Boosting can learn that step and logistic regression can't, which probably explains part of why boosting is ahead. The reason is unverified.
+P@100 and P@500 are 1.0 for everyone, because First Class fills the top. At the top 20% and 30%, only boosting beats the ship-mode baseline. Logistic regression ties it there.

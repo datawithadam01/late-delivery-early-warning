@@ -28,10 +28,12 @@
 | payment_type     | KEEP           | Yes                  | Chosen at checkout                                                                              |
 | is_cancelled     | DROP (leakage) | No                   | Cancellation happens later. Only used to remove rows                                            |
 | is_late          | TARGET         | No                   | What we predict                                                                                 |
-| items_in_order   | KEEP (new)     | Yes                  | Count of items in the same order, known at checkout                                             |
+| items_in_order   | DROP (v1) | Yes | Added nothing in the 1 Dec test, removed to keep the model simple.
 
 item_profit is dropped in v1 because we can't be sure it was known at order time. It might include later adjustments, so we don't risk it.
 
 An interview question: "Why not use profit?" Answer: "I couldn't confirm when it was computed, so I excluded it to avoid possible leakage. I can test it as a separate experiment."
 
 Checked 24 Nov: late rate by payment_type, customer_segment and department_name is 57-61% in every group. No sign of leakage.
+
+Checked 1 Dec: all 65,752 orders are fully cancelled or not at all, so items_in_order is safe.
