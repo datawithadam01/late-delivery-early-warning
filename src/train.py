@@ -10,11 +10,14 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 import os
 import joblib       # saves and loads Python objects (installed with scikit-learn)
+import matplotlib.pyplot as plt
+from sklearn.calibration import calibration_curve
 
 # --- Settings (constants) ---
 # Written in CAPITAL LETTERS at the top, so we change a setting in one place only.
 DB_PATH = "data/orders.db"                 # where the database file is
 SPLIT_DATE = pd.Timestamp("2017-04-22")    # before this date = train, from this date = test
+OCT_2017 = pd.Timestamp("2017-10-01")      # the data changes from this date (Step 1 finding)
 RANDOM_STATE = 42                          # a fixed number, so results are the same every run
 
 # --- The allowlist: the ONLY columns the model may see ---
@@ -102,6 +105,11 @@ def build_boosting():
     return Pipeline([("pre", pre),
                      ("model", HistGradientBoostingClassifier(random_state=RANDOM_STATE))])
 
+def shipmode_scores(train, test):
+    """Give each test item the late rate of its ship mode (rates learned from train only)."""
+    rates = train.groupby("ship_mode")[TARGET].mean()
+    return test["ship_mode"].map(rates)
+
 def baselines(train, test):
     """Score the three simple baselines on the test set. Returns a list of rows."""
     y = test[TARGET]            # the true answers for the test rows
@@ -119,8 +127,7 @@ def baselines(train, test):
                  "Accuracy": accuracy_score(y, pred), "Recall": recall_score(y, pred)})
 
     # Baseline 3: late rate per ship mode, learned from TRAIN only.
-    rates = train.groupby("ship_mode")[TARGET].mean()
-    scores = test["ship_mode"].map(rates)       # each test item gets its ship mode's rate
+    scores = shipmode_scores(train, test)
     rows.append(evaluate(y, scores, "Ship-mode late rate"))
 
     return rows
@@ -142,6 +149,41 @@ def to_markdown(table):
         lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines)
 
+def segment_table(test, all_scores, cutoff):
+    """PR-AUC for each model, separately before and from the cutoff date."""
+    y = test[TARGET]
+    # Two groups of test rows: before the cutoff, and from the cutoff onward
+    periods = [("Before Oct 2017", test["order_date"] < cutoff),
+               ("From Oct 2017", test["order_date"] >= cutoff)]
+    # First row: the base rate in each period, for reference
+    base = {"Model": "Base rate (reference)"}
+    for label, mask in periods:
+        base[f"{label} ({mask.sum():,} rows)"] = y[mask].mean()
+    rows = [base]
+    # One row per model: its PR-AUC inside each period
+    for name, scores in all_scores.items():
+        row = {"Model": name}
+        for label, mask in periods:
+            row[f"{label} ({mask.sum():,} rows)"] = average_precision_score(y[mask], scores[mask])
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+def save_calibration_plot(y_true, all_scores, path):
+    """Draw whether predicted probabilities match reality, and save the picture."""
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1], "k--", label="Perfect")       # the honest-model diagonal
+    for name in ["Logistic regression", "Gradient boosting"]:
+        # strategy="quantile": each bin holds about the same number of items
+        frac_late, mean_pred = calibration_curve(y_true, all_scores[name],
+                                                 n_bins=10, strategy="quantile")
+        ax.plot(mean_pred, frac_late, marker="o", label=name)
+    ax.set_xlabel("Predicted probability of late")
+    ax.set_ylabel("Actual share late")
+    ax.set_title("Calibration (test set, equal-size bins)")
+    ax.legend()
+    fig.savefig(path, dpi=120)
+    plt.close(fig)                                         # free the figure from memory
+
 
 def main():
     """Run the whole project: load, split, score baselines, fit models, print the table."""
@@ -154,6 +196,7 @@ def main():
     rows = [{"Model": "Base rate (reference)", "PR-AUC": y_test.mean()}]
     # Rows 2 to 4: the three baselines
     rows += baselines(train, test)
+    all_scores = {"Ship-mode late rate": shipmode_scores(train, test)}   # keep every model's scores
 
     # Rows 5 and 6: the two models. Keep the fitted models, we save one later.
     fitted = {}
@@ -161,6 +204,7 @@ def main():
                         ("Gradient boosting", build_boosting())]:
         model.fit(train[X_cols], train[TARGET])                  # learn from train only
         scores = pd.Series(model.predict_proba(test[X_cols])[:, 1], index=test.index)
+        all_scores[name] = scores
         rows.append(evaluate(y_test, scores, name))
         fitted[name] = model
 
@@ -172,10 +216,14 @@ def main():
     md = to_markdown(table)
     print(md)
 
+    seg = segment_table(test, all_scores, OCT_2017)
+    seg_md = to_markdown(seg)
+    print(seg_md)
+
     # Save the table as a file for the docs folder
     with open("docs/metrics.md", "w") as f:
-        f.write("# Metrics (test set)\n\n" + md + "\n")
-
+        save_calibration_plot(y_test, all_scores, "docs/calibration.png")
+        f.write("# Metrics (test set)\n\n" + md + "\n\n## PR-AUC by period (test set)\n\n" + seg_md + "\n")
             # Pick the best model: highest PR-AUC first, then highest P@500 if tied
     models_only = table[table["Model"].isin(fitted)]    # keep only the two real models
     best_name = models_only.sort_values(["PR-AUC", "P@500"], ascending=False).iloc[0]["Model"]
