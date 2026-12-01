@@ -1,5 +1,6 @@
 # --- Imports: tools we need ---
 import sqlite3            # lets Python open the database file
+from pathlib import Path
 import pandas as pd       # tables (DataFrames)
 from sklearn.metrics import (accuracy_score, average_precision_score,
                              recall_score)
@@ -8,14 +9,17 @@ from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
-import os
 import joblib       # saves and loads Python objects (installed with scikit-learn)
 import matplotlib.pyplot as plt
 from sklearn.calibration import calibration_curve
 
 # --- Settings (constants) ---
 # Written in CAPITAL LETTERS at the top, so we change a setting in one place only.
-DB_PATH = "data/orders.db"                 # where the database file is
+ROOT = Path(__file__).resolve().parent.parent      # the repo folder (one level above src)
+DB_PATH = ROOT / "data" / "orders.db"
+METRICS_PATH = ROOT / "docs" / "metrics.md"
+CALIBRATION_PATH = ROOT / "docs" / "calibration.png"
+MODEL_PATH = ROOT / "models" / "risk_model.joblib"
 SPLIT_DATE = pd.Timestamp("2017-04-22")    # before this date = train, from this date = test
 OCT_2017 = pd.Timestamp("2017-10-01")      # the data changes from this date (Step 1 finding)
 RANDOM_STATE = 42                          # a fixed number, so results are the same every run
@@ -44,6 +48,8 @@ def load_data(db_path):
         parse_dates=["order_date"],
     )
 
+    con.close()    # we are done reading, so close the database file
+
     df["order_month"] = df["order_date"].dt.month
     df["order_weekday"] = df["order_date"].dt.day_of_week
     df["order_hour"] = df["order_date"].dt.hour
@@ -61,7 +67,7 @@ def split(df, split_date):
 def precision_at_k(y_true, scores, k):
     """Share of the k highest-scored items that are really late."""
     # Sort the scores from highest to lowest and keep the row labels
-    order = scores.sort_values(ascending=False).index
+    order = scores.sort_values(ascending=False, kind="mergesort").index   # stable: ties keep row order
     # Take the labels of the first k rows (the riskiest k items)
     top_k = order[:k]
     # Look up the true answers (1 = late) for those rows and average them
@@ -221,21 +227,20 @@ def main():
     print(seg_md)
 
     # Save the table as a file for the docs folder
-    with open("docs/metrics.md", "w") as f:
-        save_calibration_plot(y_test, all_scores, "docs/calibration.png")
+    with open(METRICS_PATH, "w") as f:        
+        save_calibration_plot(y_test, all_scores, CALIBRATION_PATH)
         f.write("# Metrics (test set)\n\n" + md + "\n\n## PR-AUC by period (test set)\n\n" + seg_md + "\n")
             # Pick the best model: highest PR-AUC first, then highest P@500 if tied
     models_only = table[table["Model"].isin(fitted)]    # keep only the two real models
     best_name = models_only.sort_values(["PR-AUC", "P@500"], ascending=False).iloc[0]["Model"]
 
     # Save the best fitted model to a file
-    os.makedirs("models", exist_ok=True)                # make the folder if it is missing
-    joblib.dump(fitted[best_name], "models/risk_model.joblib")
+    MODEL_PATH.parent.mkdir(exist_ok=True)                # make the folder if it is missing
+    joblib.dump(fitted[best_name], MODEL_PATH)    
     print("Saved best model:", best_name)
 
 
-# This block runs only when you run this file directly: python src\train.py
-# It is a quick test of load_data. We will replace it with main() later.
+# Run the whole project when this file is run directly: python src\train.py
 if __name__ == "__main__":
     main()
     
