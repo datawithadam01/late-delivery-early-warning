@@ -212,3 +212,14 @@ a rule that gives only 0 or 1 cannot rank items, so I report only accuracy and r
 
 late rates jump by about 7 to 8 points from noon onward. Boosting can learn that step and logistic regression can't, which probably explains part of why boosting is ahead. The reason is unverified.
 P@100 and P@500 are 1.0 for everyone, because First Class fills the top. At the top 20% and 30%, only boosting beats the ship-mode baseline. Logistic regression ties it there.
+
+A bootstrap redraws the test set many times, with replacement, and recomputes the metric each time.
+The spread shows how much of the result could be luck.
+We draw whole orders, because items in one order are not independent.
+
+"boosting is ahead of logistic regression by 0.018 (95% range 0.012 to 0.024)". That is much stronger than "0.857 vs 0.839".
+: if the 95% range of the gap includes 0, I can't say one model is better. If the whole range is above 0, the gap is real.
+
+boosting beats logistic regression by 0.018 in PR-AUC, and the 95% range (0.014 to 0.021) does not include 0, so the gap is real and not luck.
+
+all three PR-AUC gaps have 95% ranges above 0, so they are real. Both models beat the ship-mode baseline, and boosting beats logistic regression.

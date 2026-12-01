@@ -2,6 +2,7 @@
 import sqlite3            # lets Python open the database file
 from pathlib import Path
 import pandas as pd       # tables (DataFrames)
+import numpy as np
 from sklearn.metrics import (accuracy_score, average_precision_score,
                              recall_score)
 from sklearn.compose import ColumnTransformer
@@ -190,6 +191,19 @@ def save_calibration_plot(y_true, all_scores, path):
     fig.savefig(path, dpi=120)
     plt.close(fig)                                         # free the figure from memory
 
+def bootstrap_gap(test, scores_a, scores_b, n_boot=200, seed=RANDOM_STATE):
+        """95% range of the PR-AUC gap (a minus b) when whole orders are redrawn with replacement."""
+        rng = np.random.default_rng(seed)
+        y = test[TARGET].to_numpy()
+        a, b = scores_a.to_numpy(), scores_b.to_numpy()
+        order_ids = test["order_id"].unique()
+        rows_of = test.reset_index(drop=True).groupby("order_id").indices
+        gaps = []
+        for _ in range(n_boot):
+            drawn = rng.choice(order_ids, size=len(order_ids), replace=True)
+            idx = np.concatenate([rows_of[o] for o in drawn])
+            gaps.append(average_precision_score(y[idx], a[idx]) - average_precision_score(y[idx], b[idx]))
+        return np.percentile(gaps, [2.5, 97.5])
 
 def main():
     """Run the whole project: load, split, score baselines, fit models, print the table."""
@@ -226,10 +240,24 @@ def main():
     seg_md = to_markdown(seg)
     print(seg_md)
 
+        # Bootstrap: is each gap real, or could it be luck? (same 200 draws for every comparison)
+    comparisons = [("Gradient boosting", "Logistic regression"),
+                   ("Gradient boosting", "Ship-mode late rate"),
+                   ("Logistic regression", "Ship-mode late rate")]
+    boot_lines = []
+    for a, b in comparisons:
+        low, high = bootstrap_gap(test, all_scores[a], all_scores[b])
+        gap = average_precision_score(y_test, all_scores[a]) - average_precision_score(y_test, all_scores[b])
+        boot_lines.append(f"| {a} minus {b} | {gap:.3f} | {low:.3f} to {high:.3f} |")
+    boot_md = "\n".join(["| Comparison | PR-AUC gap | 95% range |", "|---|---|---|"] + boot_lines)
+    print(boot_md)
+
     # Save the table as a file for the docs folder
     with open(METRICS_PATH, "w") as f:        
         save_calibration_plot(y_test, all_scores, CALIBRATION_PATH)
-        f.write("# Metrics (test set)\n\n" + md + "\n\n## PR-AUC by period (test set)\n\n" + seg_md + "\n")
+        f.write("# Metrics (test set)\n\n" + md + "\n\n"
+                "## PR-AUC by period (test set)\n\n" + seg_md + "\n\n"
+                "## PR-AUC gaps with 95% ranges (200 bootstrap draws over orders)\n\n" + boot_md + "\n")
             # Pick the best model: highest PR-AUC first, then highest P@500 if tied
     models_only = table[table["Model"].isin(fitted)]    # keep only the two real models
     best_name = models_only.sort_values(["PR-AUC", "P@500"], ascending=False).iloc[0]["Model"]

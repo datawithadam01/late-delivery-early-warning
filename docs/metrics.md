@@ -17,3 +17,11 @@
 | Ship-mode late rate | 0.785 | 0.787 |
 | Logistic regression | 0.839 | 0.841 |
 | Gradient boosting | 0.857 | 0.859 |
+
+## PR-AUC gaps with 95% ranges (200 bootstrap draws over orders)
+
+| Comparison | PR-AUC gap | 95% range |
+|---|---|---|
+| Gradient boosting minus Logistic regression | 0.018 | 0.014 to 0.021 |
+| Gradient boosting minus Ship-mode late rate | 0.072 | 0.069 to 0.075 |
+| Logistic regression minus Ship-mode late rate | 0.054 | 0.051 to 0.056 |
