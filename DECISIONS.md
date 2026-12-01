@@ -43,3 +43,27 @@
 - From Oct 2017 only Europe and Pacific Asia appear (no Africa, LATAM, USCA); departments 11 vs 6; avg sales 296 vs 199. Late rate (57.5% vs 57.3%) and ship-mode mix are unchanged.
 - About 24% of a latest-20% test set would fall in this shifted period.
 - Decision for Step 2: keep the time split, report metrics separately before/after Oct 2017, use OneHotEncoder(handle_unknown="ignore"), and list the shift under limitations.
+
+## Step 2: Risk model (2 Dec 2026)
+
+**Split.** Train on orders before 2017-04-22 (138,182 items), test on orders from that date onward (34,583 items). This is the 80th percentile of order_date. A date split keeps items of one order together and matches real use: train on the past, predict the future. The late rate is 57.3% on both sides.
+
+**Features.** Only columns marked KEEP in docs/leakage_audit.md are used (explicit allowlist, not "everything except leaks").
+- Dropped as leakage: ship_date, actual_days, delivery_status, late_flag_source, is_cancelled.
+- Dropped as unsafe or unhelpful: item_profit (timing unclear, may include later adjustments), order_country (about 160 values, many with few rows; market and order_region are used instead), IDs.
+- Tested and removed: items_in_order. No order is partly cancelled, so it was safe, but dropping it changed PR-AUC by 0.0001.
+
+**Best model: gradient boosting** (defaults, random_state=42). Chosen by PR-AUC, then P@500, not accuracy. P@100 and P@500 are 1.0 for every ranking model because the top of the list is all First Class items, which are always late. So I also report P@20% and P@30%.
+
+**Results (test set).** Base rate 0.573. Ship-mode baseline PR-AUC 0.786, logistic regression 0.839, boosting 0.857.
+
+**One honest line.** Ship mode alone gives most of the signal. Boosting adds 0.072 PR-AUC over it (95% bootstrap range 0.069 to 0.075), logistic regression adds 0.054. At the top 20% of the ranking, only boosting beats the baseline (P@20%: 0.984 against 0.954; logistic regression ties the baseline at 0.954).
+
+**Segments.** Scores are about the same before and from Oct 2017 (boosting 0.857 and 0.859), even though the data changed. Ship mode, which carries most of the signal, did not shift.
+
+**Limitations.**
+- About 0.02 of boosting's score comes from order_hour (late rates step up by about 7 points from noon). A noon feature lifted logistic regression only to 0.842, so the effect is not fully explained and may be a quirk of this dataset.
+- The best model was picked on the test set (two models, defaults only, no tuning). Tuning later needs a validation period inside train.
+- The saved model learned only up to April 2017. Retrain on all data before deploying (Step 3).
+- In real use, labels for orders just before the split date would not exist yet, because delivery takes days.
+- Calibration looks good where bins are large; the PR-AUC gaps are bootstrapped over orders, but P@k gaps are not.

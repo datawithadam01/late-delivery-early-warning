@@ -223,3 +223,5 @@ We draw whole orders, because items in one order are not independent.
 boosting beats logistic regression by 0.018 in PR-AUC, and the 95% range (0.014 to 0.021) does not include 0, so the gap is real and not luck.
 
 all three PR-AUC gaps have 95% ranges above 0, so they are real. Both models beat the ship-mode baseline, and boosting beats logistic regression.
+
+a yes/no "after noon" feature lifted logistic regression only from 0.839 to 0.842, so the noon step is not the main reason boosting is ahead. The rest of the hour effect is unexplained, and probably a combination with other features.
