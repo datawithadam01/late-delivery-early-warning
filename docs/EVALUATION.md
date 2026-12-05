@@ -1,0 +1,96 @@
+Late-Delivery Risk Model: Evaluation Report
+
+1. Problem
+
+When a customer places an order, can we tell which order items will be delivered late? This report evaluates a model that gives each order item a risk score between 0 and 1 at the moment the order is placed. The goal is to let a team check the highest-risk items first.
+
+2. Data
+   Dataset: the public DataCo supply chain dataset, 180,519 order items from January 2015 to January 2018.
+   Unit of analysis: one order item (one line of an order), not one whole order.
+   Cancelled items have no delivery outcome, so they are removed. This leaves 172,765 items.
+   Overall, 57.29% of items are late. Late means the real shipping time was longer than the scheduled time.
+3. Leakage audit
+
+Leakage means using information that would not be known when the order is placed. It makes a model look great in testing and fail in real use. The full audit is in leakage_audit.md. These columns were removed:
+
+Column Why it was removed
+ship_date Known only after the item ships
+actual_days The real shipping time. The late label is computed from it
+delivery_status Contains the answer ("late delivery")
+| `late_flag_source` | The dataset's own late flag, a copy of the answer |
+Dropped as unsafe or unhelpful (not leakage): item_profit (timing unclear), order_country (about 160 values), order_id and order_item_id. scheduled_days is kept because it is known at order time. It is fixed per ship mode, so it carries the same information as ship_mode.
+
+Final features: ship mode, customer segment, market, order region, category, department, payment type, scheduled days, sales, quantity, discount rate, and the order's month, weekday and hour.
+
+4. Split
+
+Training data is every item ordered before 22 April 2017 (138,182 items). Test data is every item from 22 April 2017 on (34,583 items). The split is by time, not random, because the model must predict future orders from past ones. A random split would let the model see the future during training and give flattering results. The late rate is almost the same in both parts: 57.29% in train and 57.30% in test.
+
+5. Results
+
+Metrics on the test set (34,583 items):
+
+Model PR-AUC P@100 P@500 P@20% P@30% Accuracy Recall
+Base rate (reference) 0.573
+Majority class 0.573 1.000
+First Class rule 0.580 0.267
+Ship-mode late rate 0.786 1.000 1.000 0.954 0.899 0.696 0.539
+Logistic regression 0.839 1.000 1.000 0.954 0.900 0.706 0.556
+Gradient boosting 0.857 1.000 1.000 0.984 0.922 0.723 0.593
+
+How to read it: PR-AUC measures how well the model ranks late items above on-time items (the base rate is the score of random guessing). P@k is the share of the top-k scored items that are really late. P@20% means the top 20% of the test set (6,916 items). Accuracy and recall use a 0.5 cut-off.
+
+Honest summary: ship mode alone is already a strong predictor, with a PR-AUC of 0.786. The best model, gradient boosting, adds about 0.07 (bootstrap 95% range 0.069 to 0.075). Logistic regression adds about 0.05. In the top 20% of the ranking, boosting is 98.4% correct against 95.4% for the ship-mode baseline, and logistic regression only ties the baseline there. The gain is real but modest. Gaps are computed from unrounded values, so they can differ by 0.001 from a subtraction of the rounded table.
+
+Where the gain comes from: removing order_hour drops boosting from 0.857 to 0.836. Removing month or weekday changes nothing. Late rates step up by about 7 points from noon, but a simple "after noon" flag explains only about 0.003 of the gain, so most of the hour effect is not explained.
+
+P@100 and P@500 are 1.000 for all ranking models because the top of every list is First Class items, which are always late. They cannot separate the models, so P@20% and P@30% are used instead. In this dataset First Class items are late 100% of the time in train. I did not investigate why.
+
+6. Risk by score band
+
+The test set is cut into five bands of equal size by risk score. This answers the client's question: "If I only check the top band, how many late orders do I catch?"
+
+Band Risk score Items Late rate Share of all late orders Sales value
+1 (lowest) up to 0.392 6,921 33.9% 11.8% $1,664,227
+2 0.392 to 0.408 6,919 39.9% 13.9% $1,598,336
+3 0.408 to 0.464 6,910 39.8% 13.9% $1,553,989
+4 0.464 to 0.833 6,916 74.5% 26.0% $1,598,972
+5 (top) above 0.833 6,917 98.4% 34.3% $1,562,077
+
+Checking only the top band means looking at 20% of the items. 98.4% of them are really late, and together they hold 34.3% of all late orders. Checking the top two bands (40% of items) catches 60.3% of late orders. Sales value is the sum of sales for the items in the band over the whole test period of about 9 months, not one week. It is the sales value of flagged items, not money lost, because the cost of lateness is unknown. Bands 2 and 3 have almost the same late rate, so the model cannot separate the items in them.
+
+7. Calibration
+
+Calibration plot
+
+Calibration asks whether a predicted risk of 0.7 means about 70% of those items are really late. Both models follow the diagonal. Gradient boosting is very close everywhere, and logistic regression is slightly underconfident around a predicted 0.6, where the actual late rate is about 0.72. Bins are equal-size, so each point rests on a similar number of items.
+
+8. Segments
+   Model Before Oct 2017 (26,390 items) From Oct 2017 (8,193 items)
+   Base rate 0.572 0.575
+   Ship-mode late rate 0.785 0.787
+   Logistic regression 0.839 0.841
+   Gradient boosting 0.857 0.859
+
+I expected the later period to be harder, because the order mix may have changed. It is not harder. Scores are about the same in both periods, because ship mode carries most of the signal and its mix did not shift after October 2017.
+
+9. Error analysis
+
+I looked at the 50 worst false alarms (high risk, on time) and the 50 worst misses (low risk, late) and compared them with the whole test set.
+
+All 50 worst false alarms are Second Class items (19.5% of the test set), with risk 0.85 to 0.88. 44% are in Pacific Asia (15.6% of the test set) and 58% are from October 2017 on (23.7% of the test set).
+All 50 worst misses are Standard Class items (59.8% of the test set), with risk 0.21 to 0.27. 62% are in LATAM (26.8% of the test set).
+The model cannot separate these because, inside one ship mode, it has little extra information. Standard Class is late about 40% of the time and Second Class about 80%, so the model gives most items in each group a similar score.
+The worst mistakes are not extreme, and there are no First Class or Same Day items among them.
+With only 50 items per group, the market and period patterns are hints, not proof. 10. Limitations
+One public dataset. The results may not carry over to another company's data.
+Model chosen on the test set. I compared two models with default settings, no tuning, and picked the better on the test set. The numbers may be slightly optimistic. Any tuning needs a separate validation period inside the training data.
+Most of the signal is ship mode. The model adds a modest gain over a simple ship-mode rule, and inside Standard Class and Second Class it has little power to tell items apart.
+The hour-of-day effect is unexplained. It matters for the gain, but I do not know why.
+Item-level predictions, not order-level. An order can have several items, and I did not score whole orders.
+The model cannot know about events after the order, such as weather, strikes or carrier problems.
+Error bars only on PR-AUC. The precision-at-k gaps were not bootstrapped, and the error-analysis groups are small (50 items each).
+Labels timing. In real use, labels for orders placed just before the split date would not exist yet. The model here is fitted on training data only. It should be retrained on all data before real deployment. 11. What I would do next
+Tune the model with a validation period inside the training data and keep the test set for one final check.
+Investigate the hour-of-day effect, for example with interaction features.
+Score whole orders, not only items, and retrain on all data before any real use.
