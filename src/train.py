@@ -1,6 +1,4 @@
 # --- Imports: tools we need ---
-import sqlite3            # lets Python open the database file
-from pathlib import Path
 import pandas as pd       # tables (DataFrames)
 import numpy as np
 from sklearn.metrics import (accuracy_score, average_precision_score,
@@ -14,10 +12,12 @@ import joblib       # saves and loads Python objects (installed with scikit-lear
 import matplotlib.pyplot as plt
 from sklearn.calibration import calibration_curve
 
+# Shared with the API: one copy of the feature code (see src/features.py)
+from features import (ROOT, DB_PATH, CATEGORICAL, NUMERIC, TARGET, LEAKAGE,
+                      load_data)
+
 # --- Settings (constants) ---
 # Written in CAPITAL LETTERS at the top, so we change a setting in one place only.
-ROOT = Path(__file__).resolve().parent.parent      # the repo folder (one level above src)
-DB_PATH = ROOT / "data" / "orders.db"
 METRICS_PATH = ROOT / "docs" / "metrics.md"
 CALIBRATION_PATH = ROOT / "docs" / "calibration.png"
 MODEL_PATH = ROOT / "models" / "risk_model.joblib"
@@ -25,37 +25,10 @@ SPLIT_DATE = pd.Timestamp("2017-04-22")    # before this date = train, from this
 OCT_2017 = pd.Timestamp("2017-10-01")      # the data changes from this date (Step 1 finding)
 RANDOM_STATE = 42                          # a fixed number, so results are the same every run
 
-# --- The allowlist: the ONLY columns the model may see ---
-# Word columns (text labels). They get one-hot encoding later.
-CATEGORICAL = ["ship_mode", "customer_segment", "market", "order_region",
-               "category_name", "department_name", "payment_type"]
-# Number columns. They get scaled later (for logistic regression).
-NUMERIC = ["scheduled_days", "sales", "quantity", "discount_rate",
-           "order_month", "order_weekday", "order_hour"]
-# The column we want to predict (1 = late, 0 = on time)
-TARGET = "is_late"
+# The feature lists (CATEGORICAL, NUMERIC, TARGET, LEAKAGE) and load_data now live in
+# src/features.py, so the API builds features the same way as training.
 
 
-def load_data(db_path):
-    """Load the orders from the database and add the new feature columns."""
-    con = sqlite3.connect(db_path)    # open the database file
-
-    # Run the SQL and put the result in a table called df.
-    # WHERE is_cancelled = 0  -> leave out cancelled items.
-    # parse_dates             -> treat order_date as a real date, not text.
-    df = pd.read_sql(
-        "SELECT * FROM orders_view WHERE is_cancelled = 0",
-        con,
-        parse_dates=["order_date"],
-    )
-
-    con.close()    # we are done reading, so close the database file
-
-    df["order_month"] = df["order_date"].dt.month
-    df["order_weekday"] = df["order_date"].dt.day_of_week
-    df["order_hour"] = df["order_date"].dt.hour
-
-    return df    # hand the finished table back to whoever called the function
 def split(df, split_date):
     """Split the data by date: the past is train, the newest rows are test."""
     # Keep the rows ordered before the split date (the past)
