@@ -41,16 +41,16 @@ Metrics on the test set (34,583 items):
 | Majority class | | | | | | 0.573 | 1.000 |
 | First Class rule | | | | | | 0.580 | 0.267 |
 | Ship-mode late rate | 0.786 | 1.000 | 1.000 | 0.954 | 0.899 | 0.696 | 0.539 |
-| Ship-mode late rate, ties broken at random (mean of 20 runs) | 0.836 | | | | | | |
-| Ship mode + Same Day noon rule, ties broken at random (mean of 20 runs) | 0.856 | | | | | | |
+| Ship-mode late rate (random ties) | 0.837 | 1.000 | 1.000 | 0.952 | 0.903 | 0.696 | 0.539 |
+| Ship mode + Same Day noon rule, random ties (separate check, mean of 20 runs) | 0.856 | | | | | | |
 | Logistic regression | 0.839 | 1.000 | 1.000 | 0.954 | 0.900 | 0.706 | 0.556 |
 | Gradient boosting | 0.857 | 1.000 | 1.000 | 0.984 | 0.922 | 0.723 | 0.593 |
 
 How to read it: PR-AUC measures how well the model ranks late items above on-time items (the base rate is the score of random guessing). P@k is the share of the top-k scored items that are really late. P@20% means the top 20% of the test set (6,916 items). Accuracy and recall use a 0.5 cut-off.
 
-**Summary:** a simple rule based on ship mode is already very strong, and the model adds almost nothing beyond it. The ship-mode baseline scores a PR-AUC of 0.786 in the table above, but that figure is held down because every item in a ship mode gets the same score, and tied scores count against the baseline. When the ties are broken at random, the same baseline scores **0.836**. This is the fairer comparison. Against it, gradient boosting (0.857) adds about 0.02, and logistic regression (0.839) adds about 0.003. The bootstrap gaps I computed earlier (0.069 to 0.075 for boosting) were measured against the tied baseline, so they overstate the model's gain. I have not repeated the bootstrap against the fairer baseline. In the top 20% of the ranking, boosting is 98.4% correct against 95.4% for the tied baseline, and the model catches only about 1 point more of the late items than the ship-mode rule (see section 6). Gaps are computed from unrounded values, so they can differ by 0.001 from a subtraction of the rounded table.
+**Summary:** a simple rule based on ship mode is already very strong, and the model adds almost nothing beyond it. The ship-mode baseline scores a PR-AUC of 0.786 in the table above, but that figure is held down because every item in a ship mode gets the same score, and tied scores count against the baseline. When the ties are broken at random, the same baseline scores **0.837**. This is the fairer comparison. Against it, gradient boosting (0.857) adds 0.020 (bootstrap 95% range 0.017 to 0.023), and logistic regression (0.839) adds 0.002, which is not clearly different from zero (range -0.000 to 0.005). Comparing with the tied baseline made these gaps look about three times larger (0.07 and 0.05). In the top 20% of the ranking, boosting is 98.4% correct against 95.2% for the fair baseline, and the model catches only about 1 point more of the late items than the ship-mode rule (see section 6). Gaps are computed from unrounded values, so they can differ by 0.001 from a subtraction of the rounded table.
 
-**Where the gain comes from:** almost all of it is one simple rule. Same Day items ordered before 12:00 are 0% late and those ordered from 12:00 on are 100% late (checked on the training data). A rule with no model, "ship mode plus the Same Day noon cut-off", scores 0.856, against 0.857 for gradient boosting. Removing `order_hour` drops boosting from 0.857 to 0.836, which is the same as the fairer baseline. Removing month or weekday changes nothing. Second Class and Standard Class show no hour effect (about 80% and 40% late before and after noon). Logistic regression gains only about 0.003, most likely because it cannot combine ship mode and hour (I did not test an interaction term). Inside each ship mode on the test set, the model's PR-AUC is 1.000 in Same Day, 0.808 against a base rate of 0.798 in Second Class, and 0.392 against 0.394 in Standard Class. First Class is always late, so its score of 1.000 means nothing.
+**Where the gain comes from:** almost all of it is one simple rule. Same Day items ordered before 12:00 are 0% late and those ordered from 12:00 on are 100% late (checked on the training data). A rule with no model, "ship mode plus the Same Day noon cut-off", scores 0.856 (checked in a separate script, `notebooks/Within_mode.py`), against 0.857 for gradient boosting. Removing `order_hour` drops boosting from 0.857 to 0.836, about the same as the fair baseline (0.837). Removing month or weekday changes nothing. Second Class and Standard Class show no hour effect (about 80% and 40% late before and after noon). Logistic regression gains only about 0.002, most likely because it cannot combine ship mode and hour (I did not test an interaction term). Inside each ship mode on the test set, the model's PR-AUC is 1.000 in Same Day, 0.808 against a base rate of 0.798 in Second Class, and 0.392 against 0.394 in Standard Class. First Class is always late, so its score of 1.000 means nothing.
 
 P@100 and P@500 are 1.000 for all ranking models because the top of every list is First Class items, which are always late. They cannot separate the models, so P@20% and P@30% are used instead. I checked why. Every First Class item is scheduled for 1 day and takes exactly 2 days, so every one is 1 day late. This is a pattern in the data, not something the model learns. It is also why the top of every ranking is First Class.
 
@@ -89,6 +89,7 @@ Calibration asks whether a predicted risk of 0.7 means about 70% of those items 
 |---|---|---|
 | Base rate | 0.572 | 0.575 |
 | Ship-mode late rate | 0.785 | 0.787 |
+| Ship-mode late rate (random ties) | 0.836 | 0.840 |
 | Logistic regression | 0.839 | 0.841 |
 | Gradient boosting | 0.857 | 0.859 |
 
@@ -111,7 +112,7 @@ I looked at the 50 worst false alarms (high risk, on time) and the 50 worst miss
 2. **The data looks simulated.** Within Second Class and Standard Class, the real shipping days are spread almost evenly over 2 to 6 days, which is what random numbers look like. Real deliveries rarely behave this way. This limits what any model can learn, and results may not carry over to real data.
 3. **Model chosen on the test set.** I compared two models with default settings, no tuning, and picked the better on the test set. The numbers may be slightly optimistic. Any tuning needs a separate validation period inside the training data.
 4. **Almost all of the signal is ship mode.** Against a fairer baseline, the model adds about 0.02 PR-AUC, and a no-model rule (ship mode plus the Same Day noon cut-off) matches it. Inside Standard Class and Second Class the model has almost no power to tell items apart.
-5. **The baseline in the main table is scored unfairly.** Tied scores lower its PR-AUC (0.786 against 0.836 with random tie-breaking). The bootstrap gaps were measured against that tied baseline and have not been repeated.
+5. **Tied scores understate the plain ship-mode baseline.** Its PR-AUC is 0.786 with tied scores and 0.837 with ties broken at random. The tables show both. The fair version uses one random draw (seed 42), so another seed can move it by about 0.001. The noon-rule score (0.856) comes from a separate script, not from `train.py`.
 6. **Item-level predictions, not order-level.** An order can have several items, and I did not score whole orders.
 7. **The model cannot know about events after the order**, such as weather, strikes or carrier problems.
 8. **Error bars only on PR-AUC.** The precision-at-k gaps were not bootstrapped, and the error-analysis groups are small (50 items each).
@@ -120,5 +121,5 @@ I looked at the 50 worst false alarms (high risk, on time) and the 50 worst miss
 ## 11. What I would do next
 
 - Tune the model with a validation period inside the training data and keep the test set for one final check.
-- Fix the baseline scoring in `train.py`, repeat the bootstrap against the fairer baseline, and report the model's gain over it.
+- Move the Same Day noon rule and the within-ship-mode check into `train.py`, so every number in this report comes from one script.
 - Score whole orders, not only items, and retrain on all data before any real use.

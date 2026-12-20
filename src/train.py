@@ -117,6 +117,18 @@ def shipmode_scores(train, test):
     rates = train.groupby("ship_mode")[TARGET].mean()
     return test["ship_mode"].map(rates)
 
+
+def shipmode_scores_fair(train, test, seed=RANDOM_STATE):
+    """Same late rates as shipmode_scores, but tied items are put in a random order.
+
+    Every item of one ship mode gets the same score. PR-AUC treats tied scores as one
+    block, which pulls the baseline down. A tiny random nudge (far smaller than the gaps
+    between ship-mode rates) orders the tied items at random. This is the fairer baseline.
+    """
+    rng = np.random.default_rng(seed)
+    scores = shipmode_scores(train, test)
+    return scores + rng.uniform(0, 1e-6, len(scores))
+
 def baselines(train, test):
     """Score the three simple baselines on the test set. Returns a list of rows."""
     y = test[TARGET]            # the true answers for the test rows
@@ -217,6 +229,10 @@ def main():
     # Rows 2 to 4: the three baselines
     rows += baselines(train, test)
     all_scores = {"Ship-mode late rate": shipmode_scores(train, test)}   # keep every model's scores
+    # The fair version of the ship-mode baseline (ties broken at random)
+    fair = "Ship-mode late rate (random ties)"
+    all_scores[fair] = shipmode_scores_fair(train, test)
+    rows.append(evaluate(y_test, all_scores[fair], fair))
 
     # Rows 5 and 6: the two models. Keep the fitted models, we save one later.
     fitted = {}
@@ -242,8 +258,8 @@ def main():
 
         # Bootstrap: is each gap real, or could it be luck? (same 200 draws for every comparison)
     comparisons = [("Gradient boosting", "Logistic regression"),
-                   ("Gradient boosting", "Ship-mode late rate"),
-                   ("Logistic regression", "Ship-mode late rate")]
+                   ("Gradient boosting", fair),
+                   ("Logistic regression", fair)]
     boot_lines = []
     for a, b in comparisons:
         low, high = bootstrap_gap(test, all_scores[a], all_scores[b])
