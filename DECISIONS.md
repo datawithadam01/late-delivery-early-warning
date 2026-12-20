@@ -57,13 +57,33 @@
 
 **Results (test set).** Base rate 0.573. Ship-mode baseline PR-AUC 0.786, logistic regression 0.839, boosting 0.857.
 
-**One honest line.** Ship mode alone gives most of the signal. Boosting adds 0.072 PR-AUC over it (95% bootstrap range 0.069 to 0.075), logistic regression adds 0.054. At the top 20% of the ranking, only boosting beats the baseline (P@20%: 0.984 against 0.954; logistic regression ties the baseline at 0.954).
+**One honest line (corrected 20 Dec, see Step 3).** Ship mode alone gives most of the signal. The first comparison (boosting +0.072, logistic regression +0.054) used a baseline with tied scores, which lowers its PR-AUC. Against the fair baseline (0.837, ties broken at random), boosting adds 0.020 (95% range 0.017 to 0.023) and logistic regression adds 0.002 (-0.000 to 0.005). At the top 20% of the ranking, only boosting beats the baseline (P@20%: 0.984 against 0.952).
 
 **Segments.** Scores are about the same before and from Oct 2017 (boosting 0.857 and 0.859), even though the data changed. Ship mode, which carries most of the signal, did not shift.
 
 **Limitations.**
-- About 0.02 of boosting's score comes from order_hour (late rates step up by about 7 points from noon). A noon feature lifted logistic regression only to 0.842, so the effect is not fully explained and may be a quirk of this dataset.
+- order_hour matters because of one rule: Same Day orders placed before noon are 0% late, and from noon on 100% late (explained in Step 3). It is a rule of this dataset, and it explains almost all of boosting's gain over the fair baseline.
 - The best model was picked on the test set (two models, defaults only, no tuning). Tuning later needs a validation period inside train.
 - The saved model learned only up to April 2017. Retrain on all data before deploying (Step 3).
 - In real use, labels for orders just before the split date would not exist yet, because delivery takes days.
 - Calibration looks good where bins are large; the PR-AUC gaps are bootstrapped over orders, but P@k gaps are not.
+
+## Step 3: Evaluation report and risk API (20 Dec 2026)
+
+**Fallback applied.** The evaluation report was not done by 3 Dec (exams), so Step 5 ("ask" feature) uses 10 fixed question templates, not free-text SQL generation. Same SQL guard, same eval set. Upgrade to free text after launch only if everything else is live.
+
+**"This week" in the demo is 25-31 Jan 2018.** The dataset has no open orders, so `/risk` treats the last 7 days of data (460 non-cancelled items) as this week's orders. This is NOT live data. The README must say so.
+
+**Wording.** `/risk` reports the "sales value of flagged items", not "revenue lost", because the cost of lateness is unknown.
+
+**The demo model is trained on data up to 21 Apr 2017.** Scoring Jan 2018 is therefore honest (unseen data). Retrain on all data before any real deployment.
+
+**One copy of the feature code.** `src/features.py` holds the feature lists, the leakage list and `load_data`. Training and the API both import it, so they cannot build features differently (train/serve skew).
+
+**What the evaluation found (details in docs/EVALUATION.md).**
+- First Class is scheduled for 1 day and always takes exactly 2, so it is always late. That is why P@100 and P@500 are 1.0.
+- The baseline was scored unfairly: tied scores lower PR-AUC. Fair baseline 0.837 (ties broken at random). The model adds 0.020, not 0.072.
+- The hour effect is a noon cut-off inside Same Day (0% late before noon, 100% from noon). A no-model rule "ship mode plus Same Day noon" scores 0.856 against 0.857 for boosting.
+- Inside Second Class and Standard Class the model adds almost nothing (PR-AUC 0.808 vs base rate 0.798, and 0.392 vs 0.394).
+- The data looks simulated: actual shipping days are spread evenly over 2 to 6 days in Second Class and Standard Class.
+- Market and period are tied together in the test set (LATAM only before Oct 2017, Pacific Asia only from then).

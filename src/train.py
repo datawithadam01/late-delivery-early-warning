@@ -13,14 +13,13 @@ import matplotlib.pyplot as plt
 from sklearn.calibration import calibration_curve
 
 # Shared with the API: one copy of the feature code (see src/features.py)
-from features import (ROOT, DB_PATH, CATEGORICAL, NUMERIC, TARGET, LEAKAGE,
+from features import (ROOT, DB_PATH, MODEL_PATH, CATEGORICAL, NUMERIC, TARGET, LEAKAGE,
                       load_data)
 
 # --- Settings (constants) ---
 # Written in CAPITAL LETTERS at the top, so we change a setting in one place only.
 METRICS_PATH = ROOT / "docs" / "metrics.md"
 CALIBRATION_PATH = ROOT / "docs" / "calibration.png"
-MODEL_PATH = ROOT / "models" / "risk_model.joblib"
 SPLIT_DATE = pd.Timestamp("2017-04-22")    # before this date = train, from this date = test
 OCT_2017 = pd.Timestamp("2017-10-01")      # the data changes from this date (Step 1 finding)
 RANDOM_STATE = 42                          # a fixed number, so results are the same every run

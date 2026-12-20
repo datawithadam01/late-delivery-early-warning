@@ -12,6 +12,7 @@ import pandas as pd
 # --- Paths ---
 ROOT = Path(__file__).resolve().parent.parent      # the repo folder (one level above src)
 DB_PATH = ROOT / "data" / "orders.db"
+MODEL_PATH = ROOT / "models" / "risk_model.joblib"    # the saved model, written by train.py
 
 # --- The allowlist: the ONLY columns the model may see ---
 # Word columns (text labels). They get one-hot encoding later.
@@ -40,18 +41,25 @@ def add_time_features(df):
     return df
 
 
-def load_data(db_path):
-    """Load the non-cancelled orders from the database and add the feature columns."""
+def load_data(db_path, since=None):
+    """Load the non-cancelled orders from the database and add the feature columns.
+
+    since: optional date. If given, only orders placed on or after it are loaded.
+    """
     con = sqlite3.connect(db_path)    # open the database file
 
-    # Run the SQL and put the result in a table called df.
     # WHERE is_cancelled = 0  -> leave out cancelled items.
-    # parse_dates             -> treat order_date as a real date, not text.
-    df = pd.read_sql(
-        "SELECT * FROM orders_view WHERE is_cancelled = 0",
-        con,
-        parse_dates=["order_date"],
-    )
+    query = "SELECT * FROM orders_view WHERE is_cancelled = 0"
+    params = []
+    if since is not None:
+        # Dates are stored as ISO text (2018-01-25 13:05:00), so comparing text works.
+        # The ? is filled in by SQLite, never pasted into the SQL text.
+        query += " AND order_date >= ?"
+        params.append(str(since))
+
+    # Run the SQL and put the result in a table called df.
+    # parse_dates -> treat order_date as a real date, not text.
+    df = pd.read_sql(query, con, params=params, parse_dates=["order_date"])
 
     con.close()    # we are done reading, so close the database file
 
