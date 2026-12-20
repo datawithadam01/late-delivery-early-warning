@@ -41,14 +41,16 @@ Metrics on the test set (34,583 items):
 | Majority class | | | | | | 0.573 | 1.000 |
 | First Class rule | | | | | | 0.580 | 0.267 |
 | Ship-mode late rate | 0.786 | 1.000 | 1.000 | 0.954 | 0.899 | 0.696 | 0.539 |
+| Ship-mode late rate, ties broken at random (mean of 20 runs) | 0.836 | | | | | | |
+| Ship mode + Same Day noon rule, ties broken at random (mean of 20 runs) | 0.856 | | | | | | |
 | Logistic regression | 0.839 | 1.000 | 1.000 | 0.954 | 0.900 | 0.706 | 0.556 |
 | Gradient boosting | 0.857 | 1.000 | 1.000 | 0.984 | 0.922 | 0.723 | 0.593 |
 
 How to read it: PR-AUC measures how well the model ranks late items above on-time items (the base rate is the score of random guessing). P@k is the share of the top-k scored items that are really late. P@20% means the top 20% of the test set (6,916 items). Accuracy and recall use a 0.5 cut-off.
 
-**Honest summary:** ship mode alone is already a strong predictor, with a PR-AUC of 0.786. The best model, gradient boosting, adds about 0.07 (bootstrap 95% range 0.069 to 0.075). Logistic regression adds about 0.05. In the top 20% of the ranking, boosting is 98.4% correct against 95.4% for the ship-mode baseline, and logistic regression only ties the baseline there. The gain is statistically clear but practically small: in the top 20%, the model catches about 1 point more of the late items than the ship-mode rule (see section 6). Gaps are computed from unrounded values, so they can differ by 0.001 from a subtraction of the rounded table.
+**Summary:** a simple rule based on ship mode is already very strong, and the model adds almost nothing beyond it. The ship-mode baseline scores a PR-AUC of 0.786 in the table above, but that figure is held down because every item in a ship mode gets the same score, and tied scores count against the baseline. When the ties are broken at random, the same baseline scores **0.836**. This is the fairer comparison. Against it, gradient boosting (0.857) adds about 0.02, and logistic regression (0.839) adds about 0.003. The bootstrap gaps I computed earlier (0.069 to 0.075 for boosting) were measured against the tied baseline, so they overstate the model's gain. I have not repeated the bootstrap against the fairer baseline. In the top 20% of the ranking, boosting is 98.4% correct against 95.4% for the tied baseline, and the model catches only about 1 point more of the late items than the ship-mode rule (see section 6). Gaps are computed from unrounded values, so they can differ by 0.001 from a subtraction of the rounded table.
 
-**Where the gain comes from (partly explained):** removing `order_hour` drops boosting from 0.857 to 0.836, which is about 0.021 of the 0.072 gain over the ship-mode baseline, so roughly 30%. Removing month or weekday changes nothing. I checked the hour effect on the training data. It is a noon cut-off inside Same Day: Same Day items ordered before 12:00 were 0% late and those ordered from 12:00 on were 100% late. Second Class and Standard Class show no hour effect (about 80% and 40% late both before and after noon). Gradient boosting can combine ship mode with hour, so it gains from this. A plain "after noon" flag helped logistic regression by only about 0.003, most likely because logistic regression cannot combine two features this way (I did not test an interaction term). **About 0.05 of the 0.072 gain is still unexplained.** It also remains possible that part of it is an artifact of how ties are scored in the baseline, which I have not checked.
+**Where the gain comes from:** almost all of it is one simple rule. Same Day items ordered before 12:00 are 0% late and those ordered from 12:00 on are 100% late (checked on the training data). A rule with no model, "ship mode plus the Same Day noon cut-off", scores 0.856, against 0.857 for gradient boosting. Removing `order_hour` drops boosting from 0.857 to 0.836, which is the same as the fairer baseline. Removing month or weekday changes nothing. Second Class and Standard Class show no hour effect (about 80% and 40% late before and after noon). Logistic regression gains only about 0.003, most likely because it cannot combine ship mode and hour (I did not test an interaction term). Inside each ship mode on the test set, the model's PR-AUC is 1.000 in Same Day, 0.808 against a base rate of 0.798 in Second Class, and 0.392 against 0.394 in Standard Class. First Class is always late, so its score of 1.000 means nothing.
 
 P@100 and P@500 are 1.000 for all ranking models because the top of every list is First Class items, which are always late. They cannot separate the models, so P@20% and P@30% are used instead. I checked why. Every First Class item is scheduled for 1 day and takes exactly 2 days, so every one is 1 day late. This is a pattern in the data, not something the model learns. It is also why the top of every ranking is First Class.
 
@@ -98,7 +100,8 @@ I looked at the 50 worst false alarms (high risk, on time) and the 50 worst miss
 
 - All 50 worst false alarms are Second Class items (19.5% of the test set), with risk 0.85 to 0.88. 44% are in Pacific Asia (15.6% of the test set) and 58% are from October 2017 on (23.7% of the test set).
 - All 50 worst misses are Standard Class items (59.8% of the test set), with risk 0.21 to 0.27. 62% are in LATAM (26.8% of the test set).
-- The model cannot separate these because, inside one ship mode, it has little extra information. Standard Class is late about 40% of the time and Second Class about 80%, so the model gives most items in each group a similar score.
+- The model cannot separate these because, inside one ship mode, it has little extra information. Standard Class is late about 40% of the time and Second Class about 80%, so the model gives most items in each group a similar score. PR-AUC inside each ship mode confirms this (section 5): 0.808 against a base rate of 0.798 in Second Class, and 0.392 against 0.394 in Standard Class.
+- The ship-mode pattern follows partly from how the groups were picked. First Class items are never on time, so the highest-scored on-time items must be Second Class, and the lowest-scored late items must be Standard Class. The more useful finding is how little the model separates items inside these two ship modes.
 - The worst mistakes are not extreme, and there are no First Class or Same Day items among them.
 - With only 50 items per group, the market and period patterns are hints, not proof.
 
@@ -107,8 +110,8 @@ I looked at the 50 worst false alarms (high risk, on time) and the 50 worst miss
 1. **One public dataset.** The results may not carry over to another company's data.
 2. **The data looks simulated.** Within Second Class and Standard Class, the real shipping days are spread almost evenly over 2 to 6 days, which is what random numbers look like. Real deliveries rarely behave this way. This limits what any model can learn, and results may not carry over to real data.
 3. **Model chosen on the test set.** I compared two models with default settings, no tuning, and picked the better on the test set. The numbers may be slightly optimistic. Any tuning needs a separate validation period inside the training data.
-4. **Most of the signal is ship mode.** The model adds a modest gain over a simple ship-mode rule, and inside Standard Class and Second Class it has little power to tell items apart.
-5. **Most of the gain is still unexplained.** The hour effect is a noon cut-off for Same Day, which explains about 30% of the model's gain. The other 70% I have not traced, and it may reflect the simulated nature of the data.
+4. **Almost all of the signal is ship mode.** Against a fairer baseline, the model adds about 0.02 PR-AUC, and a no-model rule (ship mode plus the Same Day noon cut-off) matches it. Inside Standard Class and Second Class the model has almost no power to tell items apart.
+5. **The baseline in the main table is scored unfairly.** Tied scores lower its PR-AUC (0.786 against 0.836 with random tie-breaking). The bootstrap gaps were measured against that tied baseline and have not been repeated.
 6. **Item-level predictions, not order-level.** An order can have several items, and I did not score whole orders.
 7. **The model cannot know about events after the order**, such as weather, strikes or carrier problems.
 8. **Error bars only on PR-AUC.** The precision-at-k gaps were not bootstrapped, and the error-analysis groups are small (50 items each).
@@ -117,5 +120,5 @@ I looked at the 50 worst false alarms (high risk, on time) and the 50 worst miss
 ## 11. What I would do next
 
 - Tune the model with a validation period inside the training data and keep the test set for one final check.
-- Trace the remaining gain, for example by measuring PR-AUC inside each ship mode.
+- Fix the baseline scoring in `train.py`, repeat the bootstrap against the fairer baseline, and report the model's gain over it.
 - Score whole orders, not only items, and retrain on all data before any real use.
