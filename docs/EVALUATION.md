@@ -46,7 +46,7 @@ Metrics on the test set (34,583 items):
 
 How to read it: PR-AUC measures how well the model ranks late items above on-time items (the base rate is the score of random guessing). P@k is the share of the top-k scored items that are really late. P@20% means the top 20% of the test set (6,916 items). Accuracy and recall use a 0.5 cut-off.
 
-**Honest summary:** ship mode alone is already a strong predictor, with a PR-AUC of 0.786. The best model, gradient boosting, adds about 0.07 (bootstrap 95% range 0.069 to 0.075). Logistic regression adds about 0.05. In the top 20% of the ranking, boosting is 98.4% correct against 95.4% for the ship-mode baseline, and logistic regression only ties the baseline there. The gain is real but modest. Gaps are computed from unrounded values, so they can differ by 0.001 from a subtraction of the rounded table.
+**Honest summary:** ship mode alone is already a strong predictor, with a PR-AUC of 0.786. The best model, gradient boosting, adds about 0.07 (bootstrap 95% range 0.069 to 0.075). Logistic regression adds about 0.05. In the top 20% of the ranking, boosting is 98.4% correct against 95.4% for the ship-mode baseline, and logistic regression only ties the baseline there. The gain is statistically clear but practically small: in the top 20%, the model catches about 1 point more of the late items than the ship-mode rule (see section 6). Gaps are computed from unrounded values, so they can differ by 0.001 from a subtraction of the rounded table.
 
 Where the gain comes from: removing `order_hour` drops boosting from 0.857 to 0.836. Removing month or weekday changes nothing. Late rates step up by about 7 points from noon, but a simple "after noon" flag explains only about 0.003 of the gain, so most of the hour effect is not explained.
 
@@ -65,6 +65,15 @@ The test set is cut into five bands of equal size by risk score. This answers th
 | 5 (top) | above 0.833 | 6,917 | 98.4% | 34.3% | $1,562,077 |
 
 Checking only the top band means looking at 20% of the items. 98.4% of them are really late, and together they hold 34.3% of all late orders. Checking the top two bands (40% of items) catches 60.3% of late orders. Sales value is the sum of `sales` for the items in the band over the whole test period of about 9 months, not one week. It is the sales value of flagged items, not money lost, because the cost of lateness is unknown. Bands 2 and 3 have almost the same late rate, so the model cannot separate the items in them.
+
+**Compared with a simple rule.** The same question asked of a rule with no model: flag items by ship mode only (First Class first, then Second Class, and so on). Numbers are on the test set, which has 19,817 late items.
+
+| Share of test set checked | Items checked | Late items caught by ship-mode rule | Late items caught by model | Extra from the model |
+|---|---|---|---|---|
+| Top 20% | 6,916 | 6,597 (33.3%) | 6,803 (34.3%) | 206 items (1.0 point) |
+| Top 30% | 10,374 | 9,322 (47.0%) | 9,563 (48.3%) | 241 items (1.3 points) |
+
+Almost all of what the top band catches comes from ship mode alone. The model adds about 1 point on top of it.
 
 ## 7. Calibration
 
