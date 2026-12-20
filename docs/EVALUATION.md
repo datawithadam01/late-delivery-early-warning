@@ -48,7 +48,7 @@ How to read it: PR-AUC measures how well the model ranks late items above on-tim
 
 **Honest summary:** ship mode alone is already a strong predictor, with a PR-AUC of 0.786. The best model, gradient boosting, adds about 0.07 (bootstrap 95% range 0.069 to 0.075). Logistic regression adds about 0.05. In the top 20% of the ranking, boosting is 98.4% correct against 95.4% for the ship-mode baseline, and logistic regression only ties the baseline there. The gain is statistically clear but practically small: in the top 20%, the model catches about 1 point more of the late items than the ship-mode rule (see section 6). Gaps are computed from unrounded values, so they can differ by 0.001 from a subtraction of the rounded table.
 
-Where the gain comes from: removing `order_hour` drops boosting from 0.857 to 0.836. Removing month or weekday changes nothing. Late rates step up by about 7 points from noon, but a simple "after noon" flag explains only about 0.003 of the gain, so most of the hour effect is not explained.
+**Where the gain comes from (partly explained):** removing `order_hour` drops boosting from 0.857 to 0.836, which is about 0.021 of the 0.072 gain over the ship-mode baseline, so roughly 30%. Removing month or weekday changes nothing. I checked the hour effect on the training data. It is a noon cut-off inside Same Day: Same Day items ordered before 12:00 were 0% late and those ordered from 12:00 on were 100% late. Second Class and Standard Class show no hour effect (about 80% and 40% late both before and after noon). Gradient boosting can combine ship mode with hour, so it gains from this. A plain "after noon" flag helped logistic regression by only about 0.003, most likely because logistic regression cannot combine two features this way (I did not test an interaction term). **About 0.05 of the 0.072 gain is still unexplained.** It also remains possible that part of it is an artifact of how ties are scored in the baseline, which I have not checked.
 
 P@100 and P@500 are 1.000 for all ranking models because the top of every list is First Class items, which are always late. They cannot separate the models, so P@20% and P@30% are used instead. I checked why. Every First Class item is scheduled for 1 day and takes exactly 2 days, so every one is 1 day late. This is a pattern in the data, not something the model learns. It is also why the top of every ranking is First Class.
 
@@ -108,7 +108,7 @@ I looked at the 50 worst false alarms (high risk, on time) and the 50 worst miss
 2. **The data looks simulated.** Within Second Class and Standard Class, the real shipping days are spread almost evenly over 2 to 6 days, which is what random numbers look like. Real deliveries rarely behave this way. This limits what any model can learn, and results may not carry over to real data.
 3. **Model chosen on the test set.** I compared two models with default settings, no tuning, and picked the better on the test set. The numbers may be slightly optimistic. Any tuning needs a separate validation period inside the training data.
 4. **Most of the signal is ship mode.** The model adds a modest gain over a simple ship-mode rule, and inside Standard Class and Second Class it has little power to tell items apart.
-5. **The hour-of-day effect is unexplained.** It matters for the gain, but I do not know why.
+5. **Most of the gain is still unexplained.** The hour effect is a noon cut-off for Same Day, which explains about 30% of the model's gain. The other 70% I have not traced, and it may reflect the simulated nature of the data.
 6. **Item-level predictions, not order-level.** An order can have several items, and I did not score whole orders.
 7. **The model cannot know about events after the order**, such as weather, strikes or carrier problems.
 8. **Error bars only on PR-AUC.** The precision-at-k gaps were not bootstrapped, and the error-analysis groups are small (50 items each).
@@ -117,5 +117,5 @@ I looked at the 50 worst false alarms (high risk, on time) and the 50 worst miss
 ## 11. What I would do next
 
 - Tune the model with a validation period inside the training data and keep the test set for one final check.
-- Investigate the hour-of-day effect, for example with interaction features.
+- Trace the remaining gain, for example by measuring PR-AUC inside each ship mode.
 - Score whole orders, not only items, and retrain on all data before any real use.
