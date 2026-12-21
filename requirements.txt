@@ -6,3 +6,5 @@ fastapi
 uvicorn
 pytest
 python-dotenv
+matplotlib
+httpx
