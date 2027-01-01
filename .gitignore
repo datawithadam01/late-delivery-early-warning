@@ -223,3 +223,11 @@ data/*.csv
 data/*.db
 .venv/
 models/
+
+# Private notes and scratch files (never part of the product)
+docs/learning_notes.md
+notebooks/learn_pandas.py
+notebooks/learn_yaml.py
+notebooks/verify.py
+notebooks/run_sql.py
+notebooks/query.sql
