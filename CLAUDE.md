@@ -6,7 +6,10 @@ Predicts late deliveries (DataCo data in SQLite) and answers questions about the
 - Reply in simple English, short answers, one step at a time.
 - Show a plan and wait for approval before changing files.
 - After a change, explain it in plain words and say how to test it.
-- Adam runs all git commands himself. Never commit or push.
+- You run the git commands. Before a commit or push, show the files and the message and wait for a yes. Add files by name, never `git add .`. Work on a branch, not on `main`.
+- After each git command, say in one line what it did and why.
+- Teach as you go: explain new ideas simply first, then ask Adam to say them back in his own words.
+- Keep the "Current work" section below up to date as steps finish.
 
 ## Commands (PowerShell, from the repo folder, .venv active)
 - `python src/ingest.py` builds `data/orders.db`
