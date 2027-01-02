@@ -115,3 +115,19 @@ The authorizer is not enough alone: `WITH` can fool it. So the guard also blocks
 **Privacy.** The question and the values of the 8 allowed columns are sent to Gemini. Order rows are not.
 
 **Limitation.** The LLM can miss part of a question and leave "leftover" empty. Then the answer is for an easier question. The response shows the template and arguments, so a reader can check.
+
+## Step 5: first eval result (2 Jan 2027)
+
+**29/40 (72.5%), 0 wrong answers.** This is the first full run with `gemini-3.5-flash-lite`, with no errors. We did not change the prompt to improve the score before this run. Details are in `docs/eval_results.md`.
+
+| Group | Pass | Why the others failed |
+|---|---|---|
+| template | 24/25 | Q22 was refused |
+| free | 0/10 | All refused: the templates do not cover them |
+| refusal | 5/5 | |
+
+**Why Q22 failed.** "What was the late rate in January 2018?" needs `late_rate_range`. The LLM chose `monthly_trend` for 2018 and put "January" in leftover, so our code refused it. It did not answer an easier question.
+
+**We chose not to tune the prompt for Q22.** We have now seen the eval questions, so a change made to fix one of them would raise the score without showing that `/ask` works better on new questions.
+
+**Limitation.** This is one run of 40 questions. The LLM may choose differently next time.

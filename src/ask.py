@@ -54,11 +54,20 @@ TEMPLATES = {
 
 
 class AskError(Exception):
-    """The question could not be processed. status is the HTTP status the API returns."""
+    """The question could not be processed.
 
-    def __init__(self, status, message):
+    status is the HTTP status the API returns.
+    temporary is True if trying again later may work.
+    """
+
+    def __init__(self, status, message, temporary=False):
         super().__init__(message)
         self.status = status
+        self.temporary = temporary
+
+
+class MissingKeyError(AskError):
+    """There is no API key, so no question can be sent."""
 
 
 @lru_cache(maxsize=1)
@@ -104,7 +113,7 @@ def call_llm(prompt, question):
     load_dotenv(ROOT / ".env")
     key = os.getenv("LLM_API_KEY")
     if not key or key == "your_key_here":
-        raise AskError(503, "LLM_API_KEY is missing. Add it to the .env file.")
+        raise MissingKeyError(503, "LLM_API_KEY is missing. Add it to the .env file.")
 
     body = {
         "systemInstruction": {"parts": [{"text": prompt}]},
@@ -116,23 +125,27 @@ def call_llm(prompt, question):
         response = httpx.post(API_URL, json=body, headers={"x-goog-api-key": key},
                               timeout=LLM_TIMEOUT_SECONDS)
     except httpx.TimeoutException as error:
-        raise AskError(504, "The LLM took too long to answer. Please try again.") from error
+        raise AskError(504, "The LLM took too long to answer. Please try again.", temporary=True) from error
     except httpx.HTTPError as error:
-        raise AskError(502, "Could not connect to the LLM.") from error
+        raise AskError(502, "Could not connect to the LLM.", temporary=True) from error
 
     if response.status_code == 429:
-        raise AskError(429, "The LLM quota is used up. Please try again later.")
+        raise AskError(429, "The LLM quota is used up. Please try again later.", temporary=True)
     if response.status_code != 200:
-        raise AskError(502, f"The LLM request failed with status {response.status_code}.")
+        # 5xx is a problem on Google's side. 400 or 404 (bad key or model name) will not fix itself.
+        raise AskError(502, f"The LLM request failed with status {response.status_code}.",
+                       temporary=response.status_code in (500, 502, 503, 504))
     try:
         return response.json()["candidates"][0]["content"]["parts"][0]["text"]
     except (ValueError, KeyError, IndexError, TypeError) as error:
         raise AskError(502, "The LLM sent a reply without text.") from error
 
 
-def result(message, template=None, arguments=None, columns=(), rows=()):
+def result(message, template=None, arguments=None, columns=(), rows=(), reason="", choice=None):
+    """reason and choice (what the LLM picked) are for the eval. The API does not send them."""
     return {"answered": message == "OK", "message": message, "template": template,
-            "arguments": arguments or {}, "columns": list(columns), "rows": [list(r) for r in rows]}
+            "arguments": arguments or {}, "columns": list(columns), "rows": [list(r) for r in rows],
+            "reason": reason, "choice": choice or {"template": template, "arguments": arguments or {}}}
 
 
 def ask(question, llm=None, db_path=DB_PATH):
@@ -151,18 +164,32 @@ def ask(question, llm=None, db_path=DB_PATH):
     try:
         choice = json.loads(reply)
         name, arguments, leftover = choice["template"], choice["args"], choice["leftover"]
-        function, argument_names, columns, _ = TEMPLATES[name]
-        if leftover != "" or set(arguments) != set(argument_names):
-            return result(REFUSAL)
-        if "value" in arguments and not isinstance(arguments["value"], str):
-            return result(REFUSAL)
-        rows = function(**arguments, db_path=db_path)
     except (ValueError, KeyError, TypeError):
-        return result(REFUSAL)
+        return result(REFUSAL, reason="the LLM reply was not the expected JSON")
+    picked = {"template": name, "arguments": arguments}
+
+    def refuse(reason):
+        return result(REFUSAL, reason=reason, choice=picked)
+
+    if name == "none":
+        return refuse(f"no template fits (leftover: {leftover!r})")
+    if leftover != "":
+        return refuse(f"leftover: {leftover!r}")
+    if not isinstance(name, str) or name not in TEMPLATES:
+        return refuse("unknown template")
+    function, argument_names, columns, _ = TEMPLATES[name]
+    if not isinstance(arguments, dict) or set(arguments) != set(argument_names):
+        return refuse("wrong arguments for the template")
+    if "value" in arguments and not isinstance(arguments["value"], str):
+        return refuse("value is not text")
+    try:
+        rows = function(**arguments, db_path=db_path)
+    except (ValueError, TypeError) as error:
+        return refuse(f"bad argument: {error}")
     except GuardError as error:
         raise AskError(503, QUERY_FAILED) from error
 
     if not rows or rows == [(0, None)]:
-        return result(NO_DATA, name, arguments)
+        return result(NO_DATA, name, arguments, reason="the query returned no rows")
     columns = [c.format(column=arguments.get("column")) for c in columns]
     return result("OK", name, arguments, columns, rows)

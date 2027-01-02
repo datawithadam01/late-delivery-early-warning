@@ -122,3 +122,28 @@ def test_failed_prompt_query_gives_a_clear_error(monkeypatch):
 @pytest.mark.parametrize("question", ["","x" * (a.MAX_QUESTION_CHARS + 1)])
 def test_question_length_is_limited(question):
     assert client.post("/ask", json={"question": question}).status_code == 422
+
+
+def test_refusal_keeps_the_reason_but_the_api_does_not_send_it(monkeypatch):
+    llm = fake_llm("volume_by", {"column": "market"}, leftover="in 2017")
+    answer = a.ask("q", llm=llm)
+    assert "in 2017" in answer["reason"]
+    assert answer["choice"] == {"template": "volume_by", "arguments": {"column": "market"}}
+    assert answer["template"] is None
+
+    monkeypatch.setattr(a, "call_llm", llm)
+    body = client.post("/ask", json={"question": "hello"}).json()
+    assert "reason" not in body and "choice" not in body
+
+
+@pytest.mark.parametrize("outcome, temporary", [
+    (httpx.Response(429), True),
+    (httpx.Response(503), True),
+    (httpx.Response(404), False),
+])
+def test_only_temporary_errors_are_marked(monkeypatch, outcome, temporary):
+    use_key(monkeypatch, "fake-key")
+    monkeypatch.setattr(a.httpx, "post", lambda *args, **kwargs: outcome)
+    with pytest.raises(a.AskError) as error:
+        a.call_llm("prompt", "question")
+    assert error.value.temporary is temporary
