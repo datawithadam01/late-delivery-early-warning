@@ -1,15 +1,17 @@
-"""The API: /health and /risk.
+"""The API: /health, /risk and /ask.
 
 /risk scores the demo week's orders with the saved model and returns the riskiest items.
+/ask answers a question with one of the fixed templates (src/ask.py).
 """
 from contextlib import asynccontextmanager
 from datetime import date, datetime
 from functools import lru_cache
 
 import joblib
-from fastapi import FastAPI, Query
-from pydantic import BaseModel
+from fastapi import FastAPI, HTTPException, Query
+from pydantic import BaseModel, Field
 
+from src.ask import MAX_QUESTION_CHARS, AskError, ask
 # The feature code is shared with training (src/features.py). Never copy it here.
 from src.features import DB_PATH, FEATURES, MODEL_PATH, load_data
 
@@ -89,3 +91,25 @@ def risk(
             distinct_orders=int(top["order_id"].nunique()),
             sales_value_of_flagged_items=round(float(top["sales"].sum()), 2)),
         items=top[columns].to_dict("records"))
+
+
+class AskRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
+
+
+class AskResponse(BaseModel):
+    answered: bool
+    message: str                  # "OK", "No data found" or why it was refused
+    template: str | None          # which template ran, so you can see what was answered
+    arguments: dict
+    columns: list[str]
+    rows: list[list]
+
+
+@app.post("/ask", response_model=AskResponse)
+def ask_question(request: AskRequest):
+    """Answer a question about the orders."""
+    try:
+        return ask(request.question)
+    except AskError as error:
+        raise HTTPException(status_code=error.status, detail=str(error)) from error
