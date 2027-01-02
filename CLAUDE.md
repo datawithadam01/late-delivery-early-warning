@@ -28,7 +28,7 @@ Predicts late deliveries (DataCo data in SQLite) and answers questions about the
 
 ## Current work: Step 5
 1. (done) `src/sql_guard.py` with tests: one SELECT only, only `orders_view`, `LIMIT 200`, read-only connection, timeout.
-2. 10 fixed question templates (no free-text SQL): late_rate_by, late_count_by, top_n_late_by, late_sales_by, late_rate_for, worst_rate_by, monthly_trend, late_rate_range, avg_days_by, volume_by.
+2. (done) `src/templates.py` with tests: 10 fixed question templates (no free-text SQL): late_rate_by, late_count_by, top_n_late_by, late_sales_by, late_rate_for, worst_rate_by, monthly_trend, late_rate_range, avg_days_by, volume_by.
 3. `/ask` endpoint.
 4. `src/run_eval.py`: prints the pass rate on `tests/eval_questions.json`. Result rows must match exactly. The 5 `expect_refusal` questions must be refused.
 
