@@ -105,3 +105,13 @@
 The authorizer is not enough alone: `WITH` can fool it. So the guard also blocks `WITH`, `orders_clean` and `sqlite_` in the query text.
 
 **Limitation: all SQL functions are allowed.** A query with a function like `zeroblob` can use a lot of memory. The row limit does not stop this, because one row can be huge. The 10 fixed templates are safe, because we write the SQL ourselves. Fix this before allowing free-text SQL, for example by allowing only a short list of functions.
+
+## Step 5: /ask (2 Jan 2027)
+
+**The LLM only chooses a template.** Gemini (`gemini-3.5-flash-lite`, temperature 0) returns a template name, its arguments and "leftover". It never writes SQL. We did not use keyword rules, because they break when a question is worded differently, and we would write them while looking at the eval questions.
+
+**Refuse when unsure.** If leftover is not empty, or the reply is not what we expect, the question is refused. The eval questions are not copied into the prompt.
+
+**Privacy.** The question and the values of the 8 allowed columns are sent to Gemini. Order rows are not.
+
+**Limitation.** The LLM can miss part of a question and leave "leftover" empty. Then the answer is for an easier question. The response shows the template and arguments, so a reader can check.
