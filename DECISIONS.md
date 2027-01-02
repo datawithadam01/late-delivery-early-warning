@@ -95,3 +95,13 @@
 **Who wrote them.** The wording and SQL were drafted with AI (Claude) to save time, not written by hand as first planned. Every expected answer comes from running the SQL on the database.
 
 **Rules.** Late-rate and volume questions leave out cancelled items. Rates are rounded to 3 decimals, money and days to 2.
+
+## Step 5: SQL guard (1 Jan 2027)
+
+**SQLite's authorizer, not sqlglot.** `src/sql_guard.py` uses the authorizer that comes with SQLite to check what a query reads. We did not use sqlglot, a library that reads SQL text. Reasons:
+- SQLite itself does the check, on what the query really does. A separate library could understand a query differently from SQLite.
+- It is built into Python, so there is nothing extra to install.
+
+The authorizer is not enough alone: `WITH` can fool it. So the guard also blocks `WITH`, `orders_clean` and `sqlite_` in the query text.
+
+**Limitation: all SQL functions are allowed.** A query with a function like `zeroblob` can use a lot of memory. The row limit does not stop this, because one row can be huge. The 10 fixed templates are safe, because we write the SQL ourselves. Fix this before allowing free-text SQL, for example by allowing only a short list of functions.
